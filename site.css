@@ -1,0 +1,29 @@
+/* The site theme. A plain file: the kernel's module rule for .css inputs outputs it as is. */
+@import url(https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400;600&display=swap);
+:root{color-scheme:light dark;--ink:light-dark(#13242e,#e4ecee);--sea:light-dark(#bfe3ee,#143240);--paper:light-dark(#ffffff,#10252f);
+  --mag:light-dark(#d6127e,#ff5fae);--brn:light-dark(#a8551b,#e39a5f);--mute:light-dark(#13242ea6,#e4eceea6);--rule:light-dark(#13242e26,#e4ecee26)}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif}
+.site{box-sizing:border-box;padding:18px clamp(16px,3vw,32px)}
+.site .menu{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px;padding-bottom:12px;border-bottom:1px solid var(--rule)}
+.site .menu a{padding:5px 12px;border-radius:999px;text-decoration:none;color:var(--ink);font-weight:600;font-size:15px;background:color-mix(in srgb,var(--sea) 60%,transparent)}
+.site .menu a.on{background:var(--ink);color:var(--paper)}
+.site h1{font-weight:800;font-size:clamp(28px,3.4vw,40px);line-height:1.05;letter-spacing:-.02em;margin:0 0 .5em}
+.site h2{font-size:22px;line-height:1.2;margin:1.3em 0 .3em}
+.site h2 .num{color:var(--mute)}
+.site p{margin:0 0 .8em;max-width:68ch}
+.site a{color:var(--mag)}
+.site .toc{display:grid;gap:2px;margin:0 0 1.2em;padding:10px 14px;border-left:3px solid var(--sea);font-size:15px}
+.site .ref{font-weight:600}
+.site .missing{color:var(--brn)}
+.site code{font:14px 'Overpass Mono',monospace;background:color-mix(in srgb,var(--sea) 35%,transparent);padding:1px 4px;border-radius:3px}
+.site pre{background:color-mix(in srgb,var(--sea) 25%,transparent);padding:10px 12px;border-radius:6px;overflow-x:auto}
+.site pre code{background:none;padding:0}
+.site footer{margin-top:1.5em;padding-top:10px;border-top:1px solid var(--rule);font-size:14px;color:var(--mute)}
+.site footer a{margin-left:8px}
+.site table{border-collapse:collapse;margin:0 0 1.2em;font-size:15px}
+.site th,.site td{text-align:left;padding:5px 12px 5px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+.site th{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.site td code{font-size:13px}
+.site .about{color:var(--mute);font-size:14px}
+.site .tag{display:inline-block;margin-right:6px;padding:0 8px;border-radius:999px;text-decoration:none;color:var(--ink);background:color-mix(in srgb,var(--sea) 60%,transparent);font-size:13px}
+.site .topics small{margin:0 12px 0 -2px;color:var(--mute)}
