@@ -1,0 +1,30 @@
+/* Gardener in Gardener: the editor (a textarea over its highlighted copy), the info line, the completions, the
+   inner site's page. */
+#gig{--hl-kw:light-dark(#8a2be2,#c49bff);--hl-fn:light-dark(#0b6bcb,#6cb6ff);--hl-bi:light-dark(#0a7d6b,#4fd1b8);
+  --hl-par:light-dark(#a8551b,#e39a5f);--hl-str:light-dark(#2e7d32,#8bd88f);--hl-num:light-dark(#b0006a,#ff7ac0);
+  --hl-q:light-dark(#6a5acd,#a99cff);--err:#d33;margin:12px 0}
+#gig .gig-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+#gig .gig-files{display:flex;flex-wrap:wrap;gap:4px}
+#gig .gig-files button{font:13px 'Overpass Mono',monospace;padding:3px 10px;border:0;border-radius:999px;cursor:pointer;color:var(--ink);background:color-mix(in srgb,var(--sea) 60%,transparent)}
+#gig .gig-files button.on{background:var(--ink);color:var(--paper)}
+#gig .gig-files button.err::after{content:" •";color:var(--err)}
+#gig .gig-status{font-size:13px;color:var(--mute);margin-left:auto}
+#gig .gig-status.err{color:var(--err)}
+#gig .gig-ed{position:relative;height:340px;border:1px solid color-mix(in srgb,var(--sea) 80%,transparent);border-radius:6px;background:color-mix(in srgb,var(--sea) 12%,var(--paper))}
+#gig .gig-hl,#gig .gig-ta{position:absolute;inset:0;margin:0;padding:8px 10px;border:0;box-sizing:border-box;width:100%;height:100%;overflow:auto;
+  font:13px/1.45 'Overpass Mono',ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:break-word;tab-size:2;background:none;max-width:none}
+#gig .gig-hl{pointer-events:none;color:var(--ink)}
+#gig .gig-ta{color:transparent;caret-color:var(--ink);resize:none;outline:none}
+#gig .gig-ta::selection{background:color-mix(in srgb,var(--sea) 70%,transparent);color:transparent}
+#gig .t-kw{color:var(--hl-kw)}#gig .t-fn,#gig .t-def,#gig .t-lnk{color:var(--hl-fn)}#gig .t-bi{color:var(--hl-bi)}
+#gig .t-par,#gig .t-loc,#gig .t-var{color:var(--hl-par)}#gig .t-str,#gig .t-doc{color:var(--hl-str)}#gig .t-num{color:var(--hl-num)}
+#gig .t-q,#gig .t-lbl,#gig .t-key{color:var(--hl-q)}#gig .t-cm,#gig .t-mk,#gig .t-pn{color:var(--mute)}
+#gig .t-h,#gig .t-st{font-weight:700}#gig .t-em{font-style:italic}#gig .t-url{color:var(--hl-fn)}
+#gig .t-unb,#gig .t-err{text-decoration:underline wavy var(--err);text-decoration-skip-ink:none;text-underline-offset:3px}
+#gig .gig-info{min-height:1.4em;margin:4px 0;font-size:13px;color:var(--mute);max-width:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gig .gig-info code{font-size:12px}
+#gig .gig-comp{list-style:none;margin:0 0 6px;padding:4px;max-height:180px;overflow:auto;font:13px 'Overpass Mono',monospace;border:1px solid var(--rule);border-radius:6px}
+#gig .gig-comp li{padding:1px 6px;border-radius:4px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gig .gig-comp li small{color:var(--mute);margin-left:8px}
+#gig .gig-comp li.on{background:color-mix(in srgb,var(--sea) 70%,transparent)}
+#gig .gig-view{width:100%;height:360px;border:1px solid color-mix(in srgb,var(--sea) 80%,transparent);border-radius:6px;background:#fff}

@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>Sandbox</title></head><body>
+<div class="site"><link rel="stylesheet" href="site.css"><nav class="menu"><a href="index.html" class="">A site of modules</a><a href="facts.html" class="">The database, as tables</a><a href="gardener.html" class="">Gardener in Gardener</a><a href="notes.html" class="">Notes</a><a href="pages.html" class="">Pages and files</a><a href="sandbox.html" class="on">Sandbox</a></nav><article><h1 id="Sandbox">Sandbox</h1><p>A site inside this page, run by Gardener’s engine as a script: <a href="gardener-engine.js">gardener-engine.js</a>, which
+any page can load (Gardener offers its own, unless the site has one). Its files are the text areas below, starting from this site’s own kernel and stylesheet; edit
+one and the inner site rebuilds (only what the change touches), and shows its pages below.</p><p>In the preview, press Run scripts, or open the page in the external view.</p><div id="sandbox"><div class="sb-files"><label>index.dj<textarea data-path="index.dj" rows="10" spellcheck="false"># Inside
+
+A page of the _inner_ site, with the outer kernel.
+
+- edit me
+- and see
+</textarea></label><details><summary>kernel.scm</summary><textarea data-path="kernel.scm" rows="16" spellcheck="false">; The kernel. The runtime asserts one (input path ext) fact per file and evaluates this module;
+; everything else is decided here: which inputs are modules, how they are read, what they output.
+; Page markup is sugar for calls to these functions:
+;   a paragraph is (p ...), _x_ is (em ...), *x* is (strong ...),
+;   # Title is (heading :level 1 ...), [text](#label) is (ref :to ...),
+;   --- is (hr), a \ at the end of a line is (br), ![alt](url) is (image :src url ...),
+;   {=x=} is (mark ...), ^x^ (sup ...), ~x~ (sub ...), {+x+} (ins ...), {-x-} (del ...), [x]{.c} (span ...),
+;   $`x` is (math ...), :name: (symb &quot;name&quot;), [^n] (footnote-ref :to &quot;n&quot;), `x`{=html} (raw :format &quot;html&quot; &quot;x&quot;),
+;   lines of |cells| are (table (row (cell ...) ...) ...), ::: class ... ::: is (div :class &quot;class&quot; ...),
+;   &gt; lines are (blockquote ...), 1. lines (ol (li ...) ...), : term lines (dl (dt ...) (dd ...) ...),
+;   [text][label] (link :ref &quot;label&quot; ...) with [label]: url (link-def ...), [^n]: text (footnote :label &quot;n&quot; ...).
+; Attributes on their own lines before a block come as keywords first in its call: (p :class &quot;c&quot; ...).
+; Attributes after markup, {.class #id key=value}, come as keywords first in the call: (em :class &quot;c&quot; &quot;x&quot;);
+; el takes them from a rest argument too, so (el &quot;em&quot; body) carries them.
+; Pages render bare: every bit of styling comes from the stylesheets below.
+
+(define (p . body)
+  &quot;A paragraph: the sugar for a block of text. Block-level values in it, like @toc[] alone on its line, stand on their own; the inline runs around them become paragraphs, and a paragraph of directives that return nothing disappears.&quot;
+  (map (lambda (r) (if (block? r) r (el &quot;p&quot; r))) (split-blocks body)))
+(define (em . body) &quot;Emphasis: the sugar for _text_.&quot; (el &quot;em&quot; body))
+(define (strong . body) &quot;Strong emphasis: the sugar for *text*.&quot; (el &quot;strong&quot; body))
+(define (code . body) &quot;Inline code: the sugar for `text`.&quot; (el &quot;code&quot; body))
+(define (ul . items) &quot;A bullet list: the sugar for lines starting with - .&quot; (el &quot;ul&quot; items))
+(define (li :task task . body)
+  &quot;A list item; with :task (- [ ] or - [x]), a checkbox, checked when \&quot;done\&quot;.&quot;
+  (el &quot;li&quot; (if task (el &quot;input&quot; :type &quot;checkbox&quot; :disabled &quot;&quot; :checked (if (= task &quot;done&quot;) &quot;&quot; #f)) nil) body))
+(define (ol :start start :style style . items)
+  &quot;A numbered list: the sugar for lines starting with 1. or 1) or (1), a. or i. (:style \&quot;a\&quot;, \&quot;i\&quot;, \&quot;A\&quot;, \&quot;I\&quot;); :start if it does not start at 1.&quot;
+  (el &quot;ol&quot; :start start :type style items))
+(define (dl . body) &quot;A definition list: the sugar for : term, then the definition indented below it.&quot; (el &quot;dl&quot; body))
+(define (dt . body) &quot;A defined term.&quot; (el &quot;dt&quot; body))
+(define (dd . body) &quot;A definition.&quot; (el &quot;dd&quot; body))
+(define (blockquote . body) &quot;A block quote: the sugar for lines starting with &gt; .&quot; (el &quot;blockquote&quot; body))
+(define (hr . attrs) &quot;A horizontal rule: the sugar for ---.&quot; (el &quot;hr&quot; attrs))
+(define (br) &quot;A line break: the sugar for a \\ at the end of a line.&quot; (el &quot;br&quot;))
+; A reference link, [text][label], looks its label up among the page&#39;s definitions, [label]: url, then among
+; its headings&#39; identifiers (the heading&#39;s words, joined by -): [Contents][] links to # Contents. Failing that,
+; among the other pages&#39;, if one page only has it; [text][notes/markup#label] names the page.
+(define (append a b) &quot;The list of a&#39;s elements, then b&#39;s.&quot; (if (null? a) b (cons (car a) (append (cdr a) b))))
+(define (join xs sep) &quot;The strings xs, with sep between them.&quot; (cond ((null? xs) &quot;&quot;) ((null? (cdr xs)) (car xs)) (else (str (car xs) sep (join (cdr xs) sep)))))
+(define (hash-index s i)
+  &quot;The position of the last # in s before i, or #f.&quot;
+  (cond ((= i 0) #f) ((eq (substring s (- i 1) i) &quot;#&quot;) (- i 1)) (else (hash-index s (- i 1)))))
+(define (target-in m ref slug)
+  &quot;Where label ref (heading identifier slug) leads in module m: a definition&#39;s url or a heading&#39;s #id; or #f.&quot;
+  (let ((def (lookup &#39;link-def m ref &#39;?url))
+        (a (lookup &#39;anchor m slug &#39;?id)))
+    (cond ((not (nil? def)) (nth def 2))
+          ((nil? a) #f)
+          ((eq m (this-module)) (str &quot;#&quot; (nth a 2)))
+          (else (str (href-to m) &quot;#&quot; (nth a 2))))))
+(define (link-target ref slug)
+  &quot;Where a reference link leads: a list of the url and the module it was found in, or of #f and the pages that
+  have the label when several do, or #f.&quot;
+  (let ((h (hash-index ref (string-length ref))))
+    (if h
+        (let ((page (lookup &#39;page (str (substring ref 0 h) &quot;.html&quot;) &#39;?m))
+              (label (substring ref (+ h 1) (string-length ref))))
+          (if (nil? page) #f
+              (let ((to (target-in (nth page 1) label slug))) (if to (list to (nth page 1)) #f))))
+        (let ((here (target-in (this-module) ref slug)))
+          (if here (list here (this-module))
+              (let ((ms (filter (lambda (m) (not (eq m (this-module))))
+                                (distinct (append (map (lambda (r) (nth r 0)) (query &#39;link-def &#39;?m ref &#39;?url))
+                                                  (map (lambda (r) (nth r 0)) (query &#39;anchor &#39;?m slug &#39;?id)))))))
+                (cond ((null? ms) #f)
+                      ((null? (cdr ms)) (list (target-in (car ms) ref slug) (car ms)))
+                      (else (list #f ms)))))))))
+(define (link-def :label label :href href)
+  &quot;A reference link&#39;s definition: the sugar for [label]: url, on a line of its own. Asserts it; shows nothing.&quot;
+  (do (assert! &#39;link-def (this-module) label href) (list)))
+(define (image :src src :ref ref :class class :id id . alt)
+  &quot;An image: the sugar for ![alt](url), or ![alt][label] with [label]: url.&quot;
+  (let ((to (if ref (link-target ref ref) #f)))
+    (el &quot;img&quot; :src (if ref (if (and to (car to)) (car to) &quot;&quot;) src) :class class :id id :alt (str alt))))
+(define (link :href href :ref ref :slug slug . body)
+  &quot;A link: the sugar for [text](url), or [text][label] with [label]: url, or [Heading][] to a heading; on this
+  page, else on the one page that has it, or [text][page#label]. A link to another page asserts (links from to).&quot;
+  (if ref
+      (let ((to (link-target ref slug)))
+        (cond ((not to) (el &quot;a&quot; :class &quot;ref missing&quot; :title (str &quot;No [&quot; ref &quot;]: here or on another page&quot;) body))
+              ((not (car to))
+               (el &quot;a&quot; :class &quot;ref missing&quot; :title (str &quot;[&quot; ref &quot;] is on several pages: &quot; (join (map page-path (nth to 1)) &quot;, &quot;)) body))
+              (else
+               (do (if (eq (nth to 1) (this-module)) nil (assert! &#39;links (this-module) (nth to 1)))
+                   (el &quot;a&quot; :href (car to) body)))))
+      (el &quot;a&quot; :href href body)))
+(define (mark . body) &quot;Highlighted text: the sugar for {=text=}.&quot; (el &quot;mark&quot; body))
+(define (sup . body) &quot;Superscript: the sugar for ^text^.&quot; (el &quot;sup&quot; body))
+(define (sub . body) &quot;Subscript: the sugar for ~text~.&quot; (el &quot;sub&quot; body))
+(define (ins . body) &quot;Inserted text: the sugar for {+text+}.&quot; (el &quot;ins&quot; body))
+(define (del . body) &quot;Deleted text: the sugar for {-text-}.&quot; (el &quot;del&quot; body))
+(define (span . body) &quot;A span: the sugar for [text]{attributes}, or for a word followed by attributes.&quot; (el &quot;span&quot; body))
+(define (math :display display . body)
+  &quot;Math, as TeX for a script to typeset: the sugar for $`x` (inline) and $$`x` (display).&quot;
+  (if display
+      (el &quot;span&quot; :class &quot;math display&quot; &quot;\\[&quot; body &quot;\\]&quot;)
+      (el &quot;span&quot; :class &quot;math inline&quot; &quot;\\(&quot; body &quot;\\)&quot;)))
+(define (symb name) &quot;A symbol: the sugar for :name:. Shown as written; redefine it for emoji or icons.&quot; (str &quot;:&quot; name &quot;:&quot;))
+; Footnotes: a reference asserts (footnote-ref module label k), k counting the page&#39;s references; a definition
+; asserts its text. A footnote&#39;s number is its place among the page&#39;s labels, in the order of their first
+; references, so it needs a second pass; the layout lists them in that order.
+(define (footnote-labels m)
+  &quot;The labels of module m&#39;s footnote references, each once, in the order of their first references.&quot;
+  (distinct (map (lambda (r) (nth r 1)) (sort-by (lambda (r) (nth r 2)) (query &#39;footnote-ref m &#39;?label &#39;?k)))))
+(define (position x xs)
+  &quot;The position of x in the list xs, from 1, or #f.&quot;
+  (cond ((null? xs) #f) ((eq (car xs) x) 1) (else (let ((p (position x (cdr xs)))) (if p (+ p 1) #f)))))
+(define (footnote-ref :to to)
+  &quot;A footnote&#39;s reference: the sugar for [^label]. Numbered in order on the page.&quot;
+  (do (assert! &#39;footnote-ref (this-module) to (counter! &quot;footnote&quot;))
+      (el &quot;a&quot; :href (str &quot;#fn-&quot; to) :class &quot;footnote-ref&quot;
+          (el &quot;sup&quot; (str (or (position to (footnote-labels (this-module))) &quot;?&quot;))))))
+(define (footnote :label label . body)
+  &quot;A footnote: the sugar for [^label]: text, and the blocks indented under it. Asserts its text; shows nothing where it is.&quot;
+  (do (assert! &#39;footnote (this-module) label body) (list)))
+(define (footnotes m)
+  &quot;The footnotes of module m, in the order of their first references.&quot;
+  (let ((labels (footnote-labels m)))
+    (if (null? labels) nil
+        (el &quot;section&quot; :class &quot;footnotes&quot; (el &quot;hr&quot;)
+            (el &quot;ol&quot;
+                (map (lambda (l)
+                       (let ((def (lookup &#39;footnote m l &#39;?body)))
+                         (el &quot;li&quot; :id (str &quot;fn-&quot; l)
+                             (if (nil? def) (str &quot;[^&quot; l &quot;] is not defined&quot;) (nth def 2)))))
+                     labels))))))
+(define (raw :format format . body) &quot;Raw content for an output format: the sugar for `text`{=format}. Pages are built as values, not HTML text: it shows nothing.&quot; (list))
+(define (codeblock :lang lang :class class :id id . body)
+  &quot;A code block: the sugar for a fenced block, with its language as a class. In ``` live, a live example.&quot;
+  (if (eq lang &quot;live&quot;)
+      (live (car body))
+      (el &quot;pre&quot; :class class :id id (el &quot;code&quot; :class (str &quot;lang-&quot; lang) body))))
+
+; A live example: Djot, the calls it makes, and what they show, from a site of its own inside this one, made of
+; this kernel (with a bare layout) and the example. Errors show as they would on a page.
+(define live-kernel (str (read-input &quot;kernel.scm&quot;) &quot;\n(define (layout m blocks) (el \&quot;div\&quot; blocks))\n&quot;))
+(define (live text)
+  &quot;A live example of markup: its text, the calls it makes (read-djot), and what it shows (a site of its own, made of this kernel and the example).&quot;
+  (let ((s (site (dict &quot;kernel.scm&quot; live-kernel &quot;example.dj&quot; text))))
+    (el &quot;div&quot; :class &quot;live&quot;
+        (el &quot;pre&quot; :class &quot;live-src&quot; (el &quot;code&quot; text))
+        (el &quot;pre&quot; :class &quot;live-calls&quot; (el &quot;code&quot; (map (lambda (c) (str (write c) &quot;\n&quot;)) (read-djot text))))
+        (el &quot;div&quot; :class &quot;live-out&quot;
+            (dict-ref (dict-ref s &quot;pages&quot;) &quot;example.dj&quot; &quot;&quot;)
+            (map (lambda (e) (el &quot;p&quot; :class &quot;live-err&quot; (nth e 0) &quot;: &quot; (nth e 1))) (dict-ref s &quot;errors&quot;))))))
+(define (table . body) &quot;A table: the sugar for lines of |cells|; a line of |---| below a row makes it a header.&quot; (el &quot;table&quot; body))
+(define (caption . body) &quot;A table&#39;s caption: the sugar for ^ text after the table.&quot; (el &quot;caption&quot; body))
+(define (row . cells) &quot;A table&#39;s row.&quot; (el &quot;tr&quot; cells))
+(define (cell :head head :align align . body)
+  &quot;A table&#39;s cell: a header cell in a row above a separator line, aligned by the separator&#39;s colons (:-- left, :-: center, --: right).&quot;
+  (el (if head &quot;th&quot; &quot;td&quot;) :style (if align (str &quot;text-align: &quot; align &quot;;&quot;) #f) body))
+(define (div . body) &quot;A div: the sugar for blocks between ::: lines; a word after the opening ::: is its class.&quot; (el &quot;div&quot; body))
+
+; A level-1 heading asserts the page title; a level-2 heading is a numbered section, and with {#label} it
+; asserts a label.
+(define (heading :level n :label label :slug slug . body)
+  &quot;A heading: the sugar for # Title. Level 1 asserts the page title; level 2 is a numbered section, and {#label} asserts a label. Its id is its label, or its words joined by - (:slug); (anchor module name id) for both.&quot;
+  (let ((id (or label slug)))
+    (do (if slug (assert! &#39;anchor (this-module) slug id) nil)
+        (if label (assert! &#39;anchor (this-module) label id) nil)
+        (cond
+          ((= n 1)
+           (do (assert! &#39;title (this-module) body)
+               (el &quot;h1&quot; :id id body)))
+          ((= n 2)
+           (let ((k (counter! &quot;section&quot;)))
+             (do (if label (assert! &#39;label label (this-module) k body) nil)
+                 (el &quot;h2&quot; :id id (el &quot;span&quot; :class &quot;num&quot; (str k &quot;. &quot;)) body))))
+          (else (el (str &quot;h&quot; n) :id id body))))))
+
+; A reference asserts a citation and looks the label up.
+; A forward reference resolves once the label&#39;s module has run.
+(define (ref :to to . body)
+  &quot;A reference to a label: the sugar for [text](#label). Asserts a citation; an empty body shows the section number and title.&quot;
+  (do (assert! &#39;cites (this-module) to)
+      (let ((hit (lookup &#39;label to &#39;?m &#39;?k &#39;?title)))
+        (if (nil? hit)
+            (el &quot;a&quot; :class &quot;ref missing&quot; (str &quot;§?? &quot; to))
+            (let ((m (nth hit 1)))
+              (el &quot;a&quot; :class &quot;ref&quot; :href (if (eq m (this-module)) (str &quot;#&quot; to) (str (href-to m) &quot;#&quot; to))
+                  (if (null? body) (list (str &quot;§&quot; (nth hit 2) &quot; &quot;) (nth hit 3)) body)
+                  (if (eq m (this-module)) nil (list &quot; (&quot; (page-title m) &quot;)&quot;))))))))
+
+; The contents list reads this page&#39;s own labels: it needs a second pass.
+(define (toc)
+  &quot;The contents list: this page&#39;s labels, in order. It needs a second pass.&quot;
+  (el &quot;nav&quot; :class &quot;toc&quot; (el &quot;b&quot; &quot;Contents&quot;)
+      (map (lambda (r) (el &quot;a&quot; :href (str &quot;#&quot; (nth r 0)) (str (nth r 2) &quot;. &quot;) (nth r 3)))
+           (sort-by (lambda (r) (nth r 2))
+                    (query &#39;label &#39;?label (this-module) &#39;?k &#39;?title)))))
+
+; Rules derive facts from the facts modules assert.
+(rule (backlink ?to ?from) (cites ?from ?label) (label ?label ?to ?k ?title))
+(rule (backlink ?to ?from) (links ?from ?to))
+(rule (linked ?a ?b) (backlink ?b ?a))
+(rule (reachable ?a ?b) (linked ?a ?b))
+(rule (reachable ?a ?c) (linked ?a ?b) (reachable ?b ?c))
+
+(define (page-path m) &quot;The output path of module m.&quot; (nth (lookup &#39;page &#39;?path m) 0))
+(define (stylesheet path)
+  &quot;A link to the stylesheet at path (from the site&#39;s root), relative to this page, so it works from any folder.&quot;
+  (el &quot;link&quot; :rel &quot;stylesheet&quot; :href (relative-path (page-path (this-module)) path)))
+(define (href-to m)
+  &quot;A link from this page to module m&#39;s page, relative, so the output works from any folder.&quot;
+  (relative-path (page-path (this-module)) (page-path m)))
+(define (page-title m)
+  &quot;The title of module m, or its name.&quot;
+  (let ((r (lookup &#39;title m &#39;?t))) (if (nil? r) m (nth r 1))))
+
+; Modules. For every input matching a module rule, the runtime runs the rule&#39;s body as a module of its own,
+; with the pattern&#39;s variables bound. A page reads its Djot source, declares its path, and lays itself out
+; (with its own layout if it defines one). Its value is the page; (output path module) makes it a file.
+(module-rule (input ?path &quot;.dj&quot;)
+  (let ((out (str (substring ?path 0 (- (string-length ?path) 3)) &quot;.html&quot;)))
+    (do (assert! &#39;page out (this-module))
+        (assert! &#39;output out (this-module))
+        (let ((blocks (eval-djot ?path))) ; first: the layout may be one the page defines
+          ((module-ref &#39;layout layout) (this-module) blocks)))))
+
+; A stylesheet or a script is output as it is.
+(module-rule (input ?path &quot;.css&quot;)
+  (do (assert! &#39;output ?path (this-module))
+      (read-input ?path)))
+(module-rule (input ?path &quot;.js&quot;)
+  (do (assert! &#39;output ?path (this-module))
+      (read-input ?path)))
+
+(define (script path)
+  &quot;A script at path (from the site&#39;s root), relative to this page. It runs on the published site and in the external view, not in the preview.&quot;
+  (el &quot;script&quot; :src (relative-path (page-path (this-module)) path)))
+
+(define (layout m blocks)
+  &quot;The whole page around a module&#39;s blocks: the site&#39;s layout. A page can define its own.&quot;
+  (site-layout m blocks))
+
+(define (has-slash? s)
+  &quot;Whether s contains a /.&quot;
+  (cond ((= (string-length s) 0) #f)
+        ((eq (substring s 0 1) &quot;/&quot;) #t)
+        (else (has-slash? (substring s 1)))))
+
+(define (site-layout m blocks)
+  &quot;A menu of the site&#39;s top-level pages (the home page first), the article, and the pages that reference this one.&quot;
+  (el &quot;div&quot; :class &quot;site&quot;
+      (stylesheet &quot;site.css&quot;)
+      (el &quot;nav&quot; :class &quot;menu&quot;
+          (map (lambda (r)
+                 (el &quot;a&quot; :href (href-to (nth r 1)) :data-nav &quot;1&quot;
+                     :class (if (eq (nth r 1) m) &quot;on&quot; &quot;&quot;)
+                     (page-title (nth r 1))))
+               (sort-by (lambda (r) (if (eq (car r) &quot;index.html&quot;) &quot;&quot; (car r)))
+                        (filter (lambda (r) (not (has-slash? (car r)))) (query &#39;page &#39;?path &#39;?m)))))
+      (el &quot;article&quot; blocks (footnotes m))
+      (let ((from (filter (lambda (x) (not (eq x m)))
+                          (distinct (map (lambda (r) (nth r 1)) (query &#39;backlink m &#39;?from))))))
+        (if (null? from) nil
+            (el &quot;footer&quot; &quot;Referenced from&quot;
+                (map (lambda (x) (el &quot;a&quot; :href (href-to x) :data-nav &quot;1&quot; (page-title x))) from))))))
+
+; Tables of data. A query&#39;s rows are lists: (query-table cols rows) shows them under the headers cols, one
+; line per row; :row turns a row into its cells (links, computed columns).
+(define (query-table cols rows :row row)
+  &quot;An HTML table: a header line of cols, then a line per row (a list, e.g. a query&#39;s rows); with :row, a function from a row to its cells.&quot;
+  (el &quot;table&quot;
+      (el &quot;thead&quot; (el &quot;tr&quot; (map (lambda (c) (el &quot;th&quot; c)) cols)))
+      (el &quot;tbody&quot; (map (lambda (r) (el &quot;tr&quot; (map (lambda (x) (el &quot;td&quot; x)) (if row (row r) r)))) rows))))
+
+(define (page-link m)
+  &quot;A link to module m&#39;s page, titled.&quot;
+  (el &quot;a&quot; :href (href-to m) :data-nav &quot;1&quot; (page-title m)))
+
+; Notes are data. @(about date tag ...) on a note asserts its date and topics, and shows them; the notes page
+; queries them, and a rule derives the topics, each of which gets a page of its own (below).
+(define (topic-path t) &quot;The output path of topic t&#39;s page.&quot; (str &quot;topics/&quot; t &quot;.html&quot;))
+(define (topic-link t) &quot;A link to topic t&#39;s page.&quot; (el &quot;a&quot; :class &quot;tag&quot; :href (relative-path (page-path (this-module)) (topic-path t)) t))
+(define (about date . tags)
+  &quot;Declares this note&#39;s date and topics: asserts (note module date) and (tag module topic) for each. Shows them.&quot;
+  (do (assert! &#39;note (this-module) date)
+      (map (lambda (t) (assert! &#39;tag (this-module) t)) tags)
+      (el &quot;p&quot; :class &quot;about&quot; date &quot; · &quot; (map topic-link tags))))
+(rule (topic ?t) (tag ?m ?t))
+
+(define (notes)
+  &quot;The notes, newest first, as a table: date, title, topics. It reads other modules&#39; facts: a second pass.&quot;
+  (query-table (list &quot;Date&quot; &quot;Note&quot; &quot;Topics&quot;)
+         (reverse (sort-by (lambda (r) (nth r 1)) (query &#39;note &#39;?m &#39;?date)))
+         :row (lambda (r) (list (nth r 1) (page-link (nth r 0))
+                                (map (lambda (x) (topic-link (nth x 1))) (query &#39;tag (nth r 0) &#39;?t))))))
+
+(define (topics)
+  &quot;Every topic, with how many notes have it, most first.&quot;
+  (el &quot;p&quot; :class &quot;topics&quot;
+      (map (lambda (r) (list (topic-link (nth r 0)) (el &quot;small&quot; (str (length (query &#39;tag &#39;?m (nth r 0)))))))
+           (sort-by (lambda (r) (- (length (query &#39;tag &#39;?m (nth r 0))))) (sort-by car (query &#39;topic &#39;?t))))))
+
+; A page per topic, made from facts alone: no file. One module per (topic t) fact; it declares its output and
+; builds its blocks with the same functions the markup calls.
+(module-rule (topic ?t)
+  (let ((out (topic-path ?t)))
+    (do (assert! &#39;page out (this-module))
+        (assert! &#39;output out (this-module))
+        (layout (this-module)
+                (list (heading :level 1 &quot;Topic: &quot; ?t)
+                      (p &quot;Notes about &quot; (em ?t) &quot;, from their &quot; (code &quot;@(about …)&quot;) &quot; facts:&quot;)
+                      (el &quot;ul&quot; (map (lambda (r) (el &quot;li&quot; (page-link (nth r 0)) &quot; · &quot; (nth (lookup &#39;note (nth r 0) &#39;?d) 1)))
+                                    (query &#39;tag &#39;?m ?t)))
+                      (p (el &quot;a&quot; :href (relative-path out &quot;notes.html&quot;) :data-nav &quot;1&quot; &quot;All notes&quot;)))))))
+</textarea></details><details><summary>site.css</summary><textarea data-path="site.css" rows="16" spellcheck="false">/* The site theme. A plain file: the kernel&#39;s module rule for .css inputs outputs it as is. */
+@import url(https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&amp;family=Overpass+Mono:wght@400;600&amp;display=swap);
+:root{color-scheme:light dark;--ink:light-dark(#13242e,#e4ecee);--sea:light-dark(#bfe3ee,#143240);--paper:light-dark(#ffffff,#10252f);
+  --mag:light-dark(#d6127e,#ff5fae);--brn:light-dark(#a8551b,#e39a5f);--mute:light-dark(#13242ea6,#e4eceea6);--rule:light-dark(#13242e26,#e4ecee26)}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif}
+.site{box-sizing:border-box;padding:18px clamp(16px,3vw,32px)}
+.site .menu{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px;padding-bottom:12px;border-bottom:1px solid var(--rule)}
+.site .menu a{padding:5px 12px;border-radius:999px;text-decoration:none;color:var(--ink);font-weight:600;font-size:15px;background:color-mix(in srgb,var(--sea) 60%,transparent)}
+.site .menu a.on{background:var(--ink);color:var(--paper)}
+.site h1{font-weight:800;font-size:clamp(28px,3.4vw,40px);line-height:1.05;letter-spacing:-.02em;margin:0 0 .5em}
+.site h2{font-size:22px;line-height:1.2;margin:1.3em 0 .3em}
+.site h2 .num{color:var(--mute)}
+.site p{margin:0 0 .8em;max-width:68ch}
+.site a{color:var(--mag)}
+.site .toc{display:grid;gap:2px;margin:0 0 1.2em;padding:10px 14px;border-left:3px solid var(--sea);font-size:15px}
+.site .ref{font-weight:600}
+.site .missing{color:var(--brn)}
+.site code{font:14px &#39;Overpass Mono&#39;,monospace;background:color-mix(in srgb,var(--sea) 35%,transparent);padding:1px 4px;border-radius:3px}
+.site pre{background:color-mix(in srgb,var(--sea) 25%,transparent);padding:10px 12px;border-radius:6px;overflow-x:auto}
+.site pre code{background:none;padding:0}
+.site footer{margin-top:1.5em;padding-top:10px;border-top:1px solid var(--rule);font-size:14px;color:var(--mute)}
+.site footer a{margin-left:8px}
+.site table{border-collapse:collapse;margin:0 0 1.2em;font-size:15px}
+.site th,.site td{text-align:left;padding:5px 12px 5px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+.site th{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.site td code{font-size:13px}
+.site .about{color:var(--mute);font-size:14px}
+.site .aside{color:var(--mute)}
+.site .tag{display:inline-block;margin-right:6px;padding:0 8px;border-radius:999px;text-decoration:none;color:var(--ink);background:color-mix(in srgb,var(--sea) 60%,transparent);font-size:13px}
+.site .topics small{margin:0 12px 0 -2px;color:var(--mute)}
+.site .live{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.site .live pre{margin:0;font-size:13px}
+.site .live .live-calls{white-space:pre-wrap;background:none;border:1px dashed color-mix(in srgb,var(--sea) 80%,transparent)}
+.site .live .live-out{grid-column:1 / span 2;padding:4px 12px;border-left:3px solid var(--sea)}
+.site .live .live-err{color:#b33;font-size:13px}
+.site #sandbox textarea{width:100%;box-sizing:border-box;font:13px/1.4 ui-monospace,monospace}
+.site #sandbox label,.site #sandbox summary{display:block;color:var(--mute);font-size:13px;margin-top:6px}
+.site #sandbox .sb-status{font-size:13px;color:var(--mute)}
+.site #sandbox .sb-err{color:#b33}
+.site #sandbox .sb-view{width:100%;height:420px;border:1px solid color-mix(in srgb,var(--sea) 80%,transparent);border-radius:6px;background:#fff}
+</textarea></details></div><p class="sb-status">Not running: this page&#39;s scripts have not run.</p><select class="sb-pages"></select><iframe class="sb-view" title="The inner site&#39;s page"></iframe></div><script src="gardener-engine.js"></script><script src="sandbox.js"></script></article></div>
+</body></html>

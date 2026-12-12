@@ -25,5 +25,16 @@ body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 Overpass,s
 .site th{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
 .site td code{font-size:13px}
 .site .about{color:var(--mute);font-size:14px}
+.site .aside{color:var(--mute)}
 .site .tag{display:inline-block;margin-right:6px;padding:0 8px;border-radius:999px;text-decoration:none;color:var(--ink);background:color-mix(in srgb,var(--sea) 60%,transparent);font-size:13px}
 .site .topics small{margin:0 12px 0 -2px;color:var(--mute)}
+.site .live{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.site .live pre{margin:0;font-size:13px}
+.site .live .live-calls{white-space:pre-wrap;background:none;border:1px dashed color-mix(in srgb,var(--sea) 80%,transparent)}
+.site .live .live-out{grid-column:1 / span 2;padding:4px 12px;border-left:3px solid var(--sea)}
+.site .live .live-err{color:#b33;font-size:13px}
+.site #sandbox textarea{width:100%;box-sizing:border-box;font:13px/1.4 ui-monospace,monospace}
+.site #sandbox label,.site #sandbox summary{display:block;color:var(--mute);font-size:13px;margin-top:6px}
+.site #sandbox .sb-status{font-size:13px;color:var(--mute)}
+.site #sandbox .sb-err{color:#b33}
+.site #sandbox .sb-view{width:100%;height:420px;border:1px solid color-mix(in srgb,var(--sea) 80%,transparent);border-radius:6px;background:#fff}
